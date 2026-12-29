@@ -19,6 +19,35 @@ function resolveDefaultDashboard(platformRole: PlatformRole): string {
   }
 }
 
+function assertPortalAccess(platformRole: PlatformRole, portal?: 'admin' | 'business' | 'community') {
+  if (!portal) return;
+
+  const adminRoles: PlatformRole[] = [
+    PlatformRole.SUPER_ADMIN,
+    PlatformRole.STUDIO_ADMIN,
+    PlatformRole.STUDIO_MEMBER,
+  ];
+  const businessRoles: PlatformRole[] = [PlatformRole.TENANT_USER, PlatformRole.SUPER_ADMIN];
+  const communityRoles: PlatformRole[] = [
+    PlatformRole.COMMUNITY_ADMIN,
+    PlatformRole.COMMUNITY_MEMBER,
+    PlatformRole.SUPER_ADMIN,
+  ];
+
+  const allowed =
+    (portal === 'admin' && adminRoles.includes(platformRole)) ||
+    (portal === 'business' && businessRoles.includes(platformRole)) ||
+    (portal === 'community' && communityRoles.includes(platformRole));
+
+  if (!allowed) {
+    const err = new Error(
+      `Access denied: This account is not authorized for the ${portal} portal.`
+    ) as Error & { status?: number };
+    err.status = 403;
+    throw err;
+  }
+}
+
 export async function loginUser(input: LoginInput) {
   const user = await prisma.user.findUnique({
     where: { email: input.email.toLowerCase().trim() },
@@ -47,6 +76,8 @@ export async function loginUser(input: LoginInput) {
     throw err;
   }
 
+  assertPortalAccess(user.platformRole, input.portal);
+
   await prisma.user.update({
     where: { id: user.id },
     data: { lastLoginAt: new Date() },
@@ -63,9 +94,18 @@ export async function loginUser(input: LoginInput) {
     tenantRole: primaryMembership?.role ?? null,
   });
 
+  const redirectTo =
+    input.portal === 'admin'
+      ? '/super-admin'
+      : input.portal === 'business'
+      ? '/erp'
+      : input.portal === 'community'
+      ? '/community'
+      : resolveDefaultDashboard(user.platformRole);
+
   return {
     token,
-    redirectTo: resolveDefaultDashboard(user.platformRole),
+    redirectTo,
     user: {
       id: user.id,
       email: user.email,
