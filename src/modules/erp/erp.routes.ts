@@ -27,12 +27,11 @@ router.get('/overview', async (req, res, next) => {
       success: true,
       data: {
         tenant,
-        // Phase 1 static KPIs — will be replaced by live Clothing ERP tables in Phase 2
         kpis: {
-          monthlyOrders: 148,
-          grossRevenueUsd: 5420,
-          pendingCodUsd: 1280,
-          lowStockVariants: 4,
+          monthlyOrders: 0,
+          grossRevenueUsd: 0,
+          pendingCodUsd: 0,
+          lowStockVariants: 0,
         },
       },
     });
