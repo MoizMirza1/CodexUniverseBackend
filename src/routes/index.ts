@@ -1,0 +1,20 @@
+import { Router } from 'express';
+import authRoutes from '../modules/auth/auth.routes';
+import superAdminRoutes from '../modules/super-admin/super-admin.routes';
+import studioRoutes from '../modules/studio/studio.routes';
+import erpRoutes from '../modules/erp/erp.routes';
+import communityRoutes from '../modules/community/community.routes';
+
+const router = Router();
+
+router.get('/health', (_req, res) => {
+  res.json({ success: true, service: 'codex-universe-backend', timestamp: new Date().toISOString() });
+});
+
+router.use('/auth', authRoutes);
+router.use('/super-admin', superAdminRoutes);
+router.use('/studio', studioRoutes);
+router.use('/erp', erpRoutes);
+router.use('/community', communityRoutes);
+
+export default router;

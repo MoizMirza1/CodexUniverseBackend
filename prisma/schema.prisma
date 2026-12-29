@@ -1,0 +1,156 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// 1. PLATFORM-LEVEL & MULTI-DASHBOARD RBAC ENUMS
+// ============================================================================
+
+enum PlatformRole {
+  SUPER_ADMIN       // Full parental control over all 3 dashboards
+  STUDIO_ADMIN      // Manages Codex Studio clients, projects & team
+  STUDIO_MEMBER     // Studio team member (Dev, Designer, Marketing/Leads)
+  COMMUNITY_ADMIN   // Manages Codex Community cohorts, projects & passports
+  COMMUNITY_MEMBER  // Learner / contributor inside Codex Community
+  TENANT_USER       // External Business OS user (permissions defined via TenantMembership)
+}
+
+enum TenantRole {
+  TENANT_ADMIN      // Clothing Brand Owner (created by Super Admin)
+  TENANT_MANAGER    // Brand operations manager
+  TENANT_STAFF      // Granular module staff (Orders, Inventory, Production, etc.)
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  PAST_DUE
+  SUSPENDED
+  CANCELLED
+}
+
+enum SubscriptionPlan {
+  TRIAL_14_DAYS
+  MONTHLY
+  QUARTERLY
+  ANNUAL
+  ENTERPRISE
+}
+
+// ============================================================================
+// 2. CORE IDENTITY & PLATFORM USERS
+// ============================================================================
+
+model User {
+  id           String       @id @default(cuid())
+  email        String       @unique
+  passwordHash String
+  fullName     String
+  platformRole PlatformRole @default(TENANT_USER)
+  isActive     Boolean      @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  // Relations
+  tenantMemberships TenantMembership[]
+  auditLogs         AuditLog[]
+
+  @@index([platformRole])
+}
+
+// ============================================================================
+// 3. MULTI-TENANT BUSINESS OS (CLOTHING ERP WORKSPACES & SUBSCRIPTIONS)
+// ============================================================================
+
+model Tenant {
+  id           String   @id @default(cuid())
+  name         String
+  slug         String   @unique
+  industry     String   @default("CLOTHING_FASHION")
+  contactEmail String
+  logoUrl      String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  subscription Subscription?
+  memberships  TenantMembership[]
+  auditLogs    AuditLog[]
+
+  @@index([slug])
+}
+
+model Subscription {
+  id              String             @id @default(cuid())
+  tenantId        String             @unique
+  plan            SubscriptionPlan   @default(MONTHLY)
+  status          SubscriptionStatus @default(TRIAL)
+  monthlyPriceUsd Int                @default(59)
+  startsAt        DateTime           @default(now())
+  endsAt          DateTime
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+}
+
+model TenantMembership {
+  id             String     @id @default(cuid())
+  userId         String
+  tenantId       String
+  role           TenantRole @default(TENANT_STAFF)
+  allowedModules String[]   @default(["dashboard", "products", "inventory", "orders"])
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tenantId])
+  @@index([tenantId])
+}
+
+// ============================================================================
+// 4. CODEX STUDIO (LIGHTWEIGHT AGENCY TRACKER — GOVERNED BY SUPER ADMIN)
+// ============================================================================
+
+model StudioProject {
+  id           String   @id @default(cuid())
+  clientName   String
+  projectTitle String
+  source       String   @default("Direct")
+  assignedTo   String
+  status       String   @default("IN_PROGRESS")
+  budgetUsd    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// ============================================================================
+// 5. AUDIT LOGS (SECURITY & PARENTAL GOVERNANCE)
+// ============================================================================
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String
+  tenantId  String?
+  action    String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  actor  User    @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+
+  @@index([actorId])
+  @@index([tenantId])
+  @@index([createdAt])
+}
