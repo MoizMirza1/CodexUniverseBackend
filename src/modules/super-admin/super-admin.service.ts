@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { hashPassword } from '../../lib/password';
 import { cache } from '../../lib/cache';
+import { revokeUserSessions } from '../../lib/security';
 import {
   createStudioLeadSchema,
   createStudioProjectSchema,
@@ -356,6 +357,7 @@ export async function resetTenantOwnerPassword(
     where: { id: ownerMembership.userId },
     data: { passwordHash },
   });
+  await revokeUserSessions(ownerMembership.userId);
 
   await prisma.auditLog.create({
     data: {
@@ -553,6 +555,10 @@ export async function updateTeamMember(
     select: { id: true, fullName: true, email: true, platformRole: true, isActive: true },
   });
 
+  if (input.isActive === false || input.platformRole) {
+    await revokeUserSessions(targetUserId);
+  }
+
   await prisma.auditLog.create({
     data: {
       actorId,
@@ -571,6 +577,7 @@ export async function resetTeamMemberPassword(
 ) {
   const passwordHash = await hashPassword(newPassword);
   await prisma.user.update({ where: { id: targetUserId }, data: { passwordHash } });
+  await revokeUserSessions(targetUserId);
 
   await prisma.auditLog.create({
     data: {

@@ -3,6 +3,12 @@ import { prisma } from '../../lib/prisma';
 import { hashPassword, verifyPassword } from '../../lib/password';
 import { signAccessToken } from '../../lib/jwt';
 import { cache } from '../../lib/cache';
+import {
+  assertAccountNotLocked,
+  clearFailedLogins,
+  recordFailedLogin,
+  revokeUserSessions,
+} from '../../lib/security';
 import { LoginInput } from './auth.schema';
 
 function resolveDefaultDashboard(platformRole: PlatformRole): string {
@@ -50,8 +56,11 @@ function assertPortalAccess(platformRole: PlatformRole, portal?: 'admin' | 'busi
 }
 
 export async function loginUser(input: LoginInput) {
+  const normalizedEmail = input.email.toLowerCase().trim();
+  await assertAccountNotLocked(normalizedEmail);
+
   const user = await prisma.user.findUnique({
-    where: { email: input.email.toLowerCase().trim() },
+    where: { email: normalizedEmail },
     include: {
       tenantMemberships: {
         include: {
@@ -65,6 +74,7 @@ export async function loginUser(input: LoginInput) {
   });
 
   if (!user || !user.isActive) {
+    await recordFailedLogin(normalizedEmail);
     const err = new Error('Invalid email or password') as Error & { status?: number };
     err.status = 401;
     throw err;
@@ -72,11 +82,22 @@ export async function loginUser(input: LoginInput) {
 
   const isPasswordValid = await verifyPassword(input.password, user.passwordHash);
   if (!isPasswordValid) {
+    const attempts = await recordFailedLogin(normalizedEmail);
+    if (attempts >= 5) {
+      await prisma.auditLog.create({
+        data: {
+          actorId: user.id,
+          action: 'LOGIN_ACCOUNT_LOCKED',
+          metadata: { email: normalizedEmail, failedAttempts: attempts },
+        },
+      });
+    }
     const err = new Error('Invalid email or password') as Error & { status?: number };
     err.status = 401;
     throw err;
   }
 
+  await clearFailedLogins(normalizedEmail);
   assertPortalAccess(user.platformRole, input.portal);
 
   await prisma.user.update({
@@ -224,6 +245,8 @@ export async function changeUserPassword(
     where: { id: userId },
     data: { passwordHash },
   });
+
+  await revokeUserSessions(userId);
 
   await prisma.auditLog.create({
     data: {

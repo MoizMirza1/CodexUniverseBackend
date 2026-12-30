@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { strongPasswordSchema } from '../../lib/security';
 
 export const loginSchema = z.object({
   email: z.string().email('Valid email is required'),
@@ -13,7 +14,7 @@ export const updateProfileSchema = z.object({
 
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(6, 'Current password is required'),
-  newPassword: z.string().min(6, 'New password must be at least 6 characters'),
+  newPassword: strongPasswordSchema,
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;

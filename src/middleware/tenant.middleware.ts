@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import { PlatformRole, SubscriptionStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
+import { cache } from '../lib/cache';
 
 /**
  * Multi-tenant + Subscription Guard for /api/v1/erp/* routes.
@@ -52,6 +53,23 @@ export async function requireActiveTenant(req: Request, res: Response, next: Nex
         message: 'Your Business OS subscription is suspended or expired. Please contact Codex Universe.',
       });
       return;
+    }
+
+    // Log Super Admin support access into a client's ERP workspace (throttled once per 5 min)
+    if (req.user.platformRole === PlatformRole.SUPER_ADMIN) {
+      const logKey = `sec:sa-erp:${req.user.userId}:${tenant.id}`;
+      const alreadyLogged = await cache.get<boolean>(logKey);
+      if (!alreadyLogged) {
+        await cache.set(logKey, true, 300);
+        void prisma.auditLog.create({
+          data: {
+            actorId: req.user.userId,
+            tenantId: tenant.id,
+            action: 'SUPER_ADMIN_TENANT_ACCESS',
+            metadata: { tenantName: tenant.name },
+          },
+        });
+      }
     }
 
     next();

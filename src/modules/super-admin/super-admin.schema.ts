@@ -6,13 +6,14 @@ import {
   SubscriptionPlan,
   SubscriptionStatus,
 } from '@prisma/client';
+import { strongPasswordSchema } from '../../lib/security';
 
 export const createTenantSchema = z.object({
   brandName: z.string().min(2, 'Business name is required'),
   industry: z.string().default('CLOTHING_FASHION'),
   ownerName: z.string().min(2, 'Owner name is required'),
   ownerEmail: z.string().email('Valid owner email is required'),
-  ownerPassword: z.string().min(6, 'Password must be at least 6 characters'),
+  ownerPassword: strongPasswordSchema,
   plan: z.nativeEnum(SubscriptionPlan).default(SubscriptionPlan.MONTHLY),
   monthlyPriceUsd: z.coerce.number().int().min(0).default(59),
   durationDays: z.coerce.number().int().min(1).default(30),
@@ -42,7 +43,7 @@ export const renewSubscriptionSchema = z.object({
 });
 
 export const resetPasswordSchema = z.object({
-  newPassword: z.string().min(6, 'Password must be at least 6 characters'),
+  newPassword: strongPasswordSchema,
 });
 
 export const recordPaymentSchema = z.object({
@@ -90,7 +91,7 @@ export const updateStudioProjectSchema = z.object({
 export const createTeamMemberSchema = z.object({
   fullName: z.string().min(2, 'Full name is required'),
   email: z.string().email('Valid email is required'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
+  password: strongPasswordSchema,
   platformRole: z.enum([
     PlatformRole.SUPER_ADMIN,
     PlatformRole.STUDIO_ADMIN,

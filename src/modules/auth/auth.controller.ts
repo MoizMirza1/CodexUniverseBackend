@@ -7,6 +7,7 @@ import {
   updateUserProfile,
 } from './auth.service';
 import { env } from '../../config/env';
+import { revokeUserSessions } from '../../lib/security';
 
 export async function handleLogin(req: Request, res: Response, next: NextFunction) {
   try {
@@ -59,7 +60,10 @@ export async function handleChangePassword(req: Request, res: Response, next: Ne
   }
 }
 
-export function handleLogout(_req: Request, res: Response) {
+export async function handleLogout(req: Request, res: Response) {
+  if (req.user?.userId) {
+    await revokeUserSessions(req.user.userId);
+  }
   res.clearCookie('codex_token');
   res.json({ success: true, message: 'Logged out successfully' });
 }
