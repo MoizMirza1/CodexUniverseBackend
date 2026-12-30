@@ -42,6 +42,23 @@ enum SubscriptionPlan {
   ENTERPRISE
 }
 
+enum PaymentMethod {
+  BANK_TRANSFER
+  JAZZCASH
+  EASYPAISA
+  CARD
+  CASH
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  MEETING
+  PROPOSAL_SENT
+  WON
+  LOST
+}
+
 // ============================================================================
 // 2. CORE IDENTITY & PLATFORM USERS
 // ============================================================================
@@ -60,6 +77,7 @@ model User {
   // Relations
   tenantMemberships TenantMembership[]
   auditLogs         AuditLog[]
+  recordedPayments  Payment[]
 
   @@index([platformRole])
 }
@@ -69,19 +87,22 @@ model User {
 // ============================================================================
 
 model Tenant {
-  id           String   @id @default(cuid())
-  name         String
-  slug         String   @unique
-  industry     String   @default("CLOTHING_FASHION")
-  contactEmail String
-  logoUrl      String?
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id             String   @id @default(cuid())
+  name           String
+  slug           String   @unique
+  industry       String   @default("CLOTHING_FASHION")
+  contactEmail   String
+  logoUrl        String?
+  maxStaff       Int      @default(5)
+  enabledModules String[] @default(["dashboard", "products", "inventory", "orders", "customers", "suppliers", "production", "courier", "cod", "returns", "finance", "marketing", "reports", "employees"])
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   // Relations
   subscription Subscription?
   memberships  TenantMembership[]
+  payments     Payment[]
   auditLogs    AuditLog[]
 
   @@index([slug])
@@ -119,9 +140,42 @@ model TenantMembership {
   @@index([tenantId])
 }
 
+model Payment {
+  id           String        @id @default(cuid())
+  tenantId     String
+  recordedById String
+  amountUsd    Int
+  method       PaymentMethod @default(BANK_TRANSFER)
+  referenceNo  String?
+  notes        String?
+  paidAt       DateTime      @default(now())
+  createdAt    DateTime      @default(now())
+
+  tenant     Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  recordedBy User   @relation(fields: [recordedById], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([paidAt])
+}
+
 // ============================================================================
-// 4. CODEX STUDIO (LIGHTWEIGHT AGENCY TRACKER — GOVERNED BY SUPER ADMIN)
+// 4. CODEX STUDIO (LEADS PIPELINE & CLIENT PROJECTS — GOVERNED BY SUPER ADMIN)
 // ============================================================================
+
+model StudioLead {
+  id           String     @id @default(cuid())
+  contactName  String
+  businessName String
+  contactInfo  String
+  source       String     @default("LinkedIn")
+  assignedTo   String
+  status       LeadStatus @default(NEW)
+  notes        String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([status])
+}
 
 model StudioProject {
   id           String   @id @default(cuid())
@@ -131,8 +185,15 @@ model StudioProject {
   assignedTo   String
   status       String   @default("IN_PROGRESS")
   budgetUsd    Int      @default(0)
+  paidUsd      Int      @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+}
+
+model PlatformSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
 }
 
 // ============================================================================
