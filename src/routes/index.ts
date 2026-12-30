@@ -4,6 +4,7 @@ import superAdminRoutes from '../modules/super-admin/super-admin.routes';
 import studioRoutes from '../modules/studio/studio.routes';
 import erpRoutes from '../modules/erp/erp.routes';
 import communityRoutes from '../modules/community/community.routes';
+import uploadRoutes from '../modules/upload/upload.routes';
 
 const router = Router();
 
@@ -16,5 +17,6 @@ router.use('/super-admin', superAdminRoutes);
 router.use('/studio', studioRoutes);
 router.use('/erp', erpRoutes);
 router.use('/community', communityRoutes);
+router.use('/upload', uploadRoutes);
 
 export default router;
