@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { cache } from '../lib/cache';
 import authRoutes from '../modules/auth/auth.routes';
 import superAdminRoutes from '../modules/super-admin/super-admin.routes';
 import studioRoutes from '../modules/studio/studio.routes';
@@ -9,7 +10,12 @@ import uploadRoutes from '../modules/upload/upload.routes';
 const router = Router();
 
 router.get('/health', (_req, res) => {
-  res.json({ success: true, service: 'codex-universe-backend', timestamp: new Date().toISOString() });
+  res.json({
+    success: true,
+    service: 'codex-universe-backend',
+    cacheMode: cache.getMode(),
+    timestamp: new Date().toISOString(),
+  });
 });
 
 router.use('/auth', authRoutes);

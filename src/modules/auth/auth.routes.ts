@@ -1,11 +1,20 @@
 import { Router } from 'express';
 import { requireAuth } from '../../middleware/auth.middleware';
-import { handleLogin, handleLogout, handleMe } from './auth.controller';
+import { authRateLimiter } from '../../middleware/rateLimit.middleware';
+import {
+  handleChangePassword,
+  handleLogin,
+  handleLogout,
+  handleMe,
+  handleUpdateProfile,
+} from './auth.controller';
 
 const router = Router();
 
-router.post('/login', handleLogin);
+router.post('/login', authRateLimiter, handleLogin);
 router.post('/logout', handleLogout);
 router.get('/me', requireAuth, handleMe);
+router.patch('/profile', requireAuth, handleUpdateProfile);
+router.post('/change-password', requireAuth, handleChangePassword);
 
 export default router;

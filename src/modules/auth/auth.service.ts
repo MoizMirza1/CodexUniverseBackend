@@ -1,7 +1,8 @@
 import { PlatformRole } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
-import { verifyPassword } from '../../lib/password';
+import { hashPassword, verifyPassword } from '../../lib/password';
 import { signAccessToken } from '../../lib/jwt';
+import { cache } from '../../lib/cache';
 import { LoginInput } from './auth.schema';
 
 function resolveDefaultDashboard(platformRole: PlatformRole): string {
@@ -110,7 +111,10 @@ export async function loginUser(input: LoginInput) {
       id: user.id,
       email: user.email,
       fullName: user.fullName,
+      avatarUrl: user.avatarUrl,
       platformRole: user.platformRole,
+      lastLoginAt: user.lastLoginAt,
+      createdAt: user.createdAt,
       tenant: primaryMembership
         ? {
             id: primaryMembership.tenant.id,
@@ -127,6 +131,10 @@ export async function loginUser(input: LoginInput) {
 }
 
 export async function getCurrentUserProfile(userId: string) {
+  const cacheKey = `auth:me:${userId}`;
+  const cached = await cache.get<Record<string, unknown>>(cacheKey);
+  if (cached) return cached;
+
   const user = await prisma.user.findUnique({
     where: { id: userId },
     include: {
@@ -149,11 +157,14 @@ export async function getCurrentUserProfile(userId: string) {
 
   const primaryMembership = user.tenantMemberships[0] ?? null;
 
-  return {
+  const profile = {
     id: user.id,
     email: user.email,
     fullName: user.fullName,
+    avatarUrl: user.avatarUrl,
     platformRole: user.platformRole,
+    lastLoginAt: user.lastLoginAt,
+    createdAt: user.createdAt,
     redirectTo: resolveDefaultDashboard(user.platformRole),
     tenant: primaryMembership
       ? {
@@ -167,4 +178,59 @@ export async function getCurrentUserProfile(userId: string) {
         }
       : null,
   };
+
+  await cache.set(cacheKey, profile, 30);
+  return profile;
+}
+
+export async function updateUserProfile(
+  userId: string,
+  input: { fullName: string; avatarUrl?: string | null }
+) {
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      fullName: input.fullName.trim(),
+      ...(input.avatarUrl !== undefined ? { avatarUrl: input.avatarUrl } : {}),
+    },
+  });
+
+  await cache.del(`auth:me:${userId}`);
+  await cache.del('super-admin:overview');
+  return getCurrentUserProfile(userId);
+}
+
+export async function changeUserPassword(
+  userId: string,
+  currentPassword: string,
+  newPassword: string
+) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    const err = new Error('User not found') as Error & { status?: number };
+    err.status = 404;
+    throw err;
+  }
+
+  const valid = await verifyPassword(currentPassword, user.passwordHash);
+  if (!valid) {
+    const err = new Error('Current password is incorrect') as Error & { status?: number };
+    err.status = 400;
+    throw err;
+  }
+
+  const passwordHash = await hashPassword(newPassword);
+  await prisma.user.update({
+    where: { id: userId },
+    data: { passwordHash },
+  });
+
+  await prisma.auditLog.create({
+    data: {
+      actorId: userId,
+      action: 'USER_PASSWORD_CHANGED',
+    },
+  });
+
+  return { changed: true };
 }

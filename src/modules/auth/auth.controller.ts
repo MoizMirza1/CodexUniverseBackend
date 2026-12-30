@@ -1,6 +1,11 @@
 import { NextFunction, Request, Response } from 'express';
-import { loginSchema } from './auth.schema';
-import { getCurrentUserProfile, loginUser } from './auth.service';
+import { changePasswordSchema, loginSchema, updateProfileSchema } from './auth.schema';
+import {
+  changeUserPassword,
+  getCurrentUserProfile,
+  loginUser,
+  updateUserProfile,
+} from './auth.service';
 import { env } from '../../config/env';
 
 export async function handleLogin(req: Request, res: Response, next: NextFunction) {
@@ -25,6 +30,30 @@ export async function handleMe(req: Request, res: Response, next: NextFunction) 
   try {
     const profile = await getCurrentUserProfile(req.user!.userId);
     res.json({ success: true, data: profile });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleUpdateProfile(req: Request, res: Response, next: NextFunction) {
+  try {
+    const parsed = updateProfileSchema.parse(req.body);
+    const profile = await updateUserProfile(req.user!.userId, parsed);
+    res.json({ success: true, data: profile });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleChangePassword(req: Request, res: Response, next: NextFunction) {
+  try {
+    const parsed = changePasswordSchema.parse(req.body);
+    const result = await changeUserPassword(
+      req.user!.userId,
+      parsed.currentPassword,
+      parsed.newPassword
+    );
+    res.json({ success: true, data: result });
   } catch (err) {
     next(err);
   }

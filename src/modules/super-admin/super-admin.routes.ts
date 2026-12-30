@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { PlatformRole } from '@prisma/client';
 import { requireAuth } from '../../middleware/auth.middleware';
 import { requirePlatformRoles } from '../../middleware/rbac.middleware';
+import { cache } from '../../lib/cache';
 import {
   handleConvertLead,
   handleCreateLead,
@@ -24,6 +25,18 @@ import {
 const router = Router();
 
 router.use(requireAuth);
+
+// Auto-invalidate Super Admin overview cache on any write operation
+router.use((req, res, next) => {
+  if (req.method !== 'GET') {
+    res.on('finish', () => {
+      if (res.statusCode < 400) {
+        void cache.del('super-admin:overview');
+      }
+    });
+  }
+  next();
+});
 
 // Overview (readable by SUPER_ADMIN and STUDIO team)
 router.get(

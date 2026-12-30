@@ -2,6 +2,7 @@ import { LeadStatus, PlatformRole, SubscriptionStatus, TenantRole } from '@prism
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { hashPassword } from '../../lib/password';
+import { cache } from '../../lib/cache';
 import {
   createStudioLeadSchema,
   createStudioProjectSchema,
@@ -21,7 +22,12 @@ const ALL_ERP_MODULES = [
   'finance', 'marketing', 'reports', 'employees',
 ];
 
+const SUPER_ADMIN_CACHE_KEY = 'super-admin:overview';
+
 export async function getSuperAdminOverview() {
+  const cached = await cache.get<Record<string, unknown>>(SUPER_ADMIN_CACHE_KEY);
+  if (cached) return cached;
+
   const now = new Date();
   const in7Days = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -113,7 +119,7 @@ export async function getSuperAdminOverview() {
     .filter((p) => p.paidAt >= startOfMonth)
     .reduce((sum, p) => sum + p.amountUsd, 0);
 
-  return {
+  const result = {
     kpis: {
       totalTenants: tenants.length,
       activeTenants: activeTenants.length,
@@ -136,6 +142,9 @@ export async function getSuperAdminOverview() {
     auditLogs,
     communityRegistrationMode: communitySetting?.value ?? 'WAITLIST',
   };
+
+  await cache.set(SUPER_ADMIN_CACHE_KEY, result, 20);
+  return result;
 }
 
 export async function provisionTenant(
