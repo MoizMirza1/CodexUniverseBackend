@@ -4,6 +4,7 @@
   "description": "Codex Universe Modular Monolith Backend (Super Admin, Business OS ERP, Codex Studio, Codex Community)",
   "private": true,
   "scripts": {
+    "postinstall": "prisma generate",
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
