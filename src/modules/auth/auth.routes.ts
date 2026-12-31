@@ -13,7 +13,7 @@ import {
 const router = Router();
 
 router.post('/login', authRateLimiter, handleLogin);
-router.post('/sso-exchange', handleSsoExchange);
+router.post('/sso-exchange', authRateLimiter, handleSsoExchange);
 router.post('/logout', handleLogout);
 router.get('/me', requireAuth, handleMe);
 router.patch('/profile', requireAuth, handleUpdateProfile);

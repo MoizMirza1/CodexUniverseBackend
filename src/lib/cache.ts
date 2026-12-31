@@ -63,6 +63,53 @@ class HybridCache {
     });
   }
 
+  /**
+   * Atomic get-and-delete (Redis GETDEL) to prevent replay race conditions on single-use SSO codes.
+   */
+  async getAndDel<T>(key: string): Promise<T | null> {
+    if (this.redis) {
+      try {
+        const raw = await this.redis.getdel(key);
+        return raw ? (JSON.parse(raw) as T) : null;
+      } catch {
+        // Fallback to memory
+      }
+    }
+
+    const entry = this.memory.get(key);
+    this.memory.delete(key);
+    if (!entry || Date.now() > entry.expiresAt) return null;
+    return JSON.parse(entry.value) as T;
+  }
+
+  /**
+   * Atomic increment with TTL (Redis INCR + EXPIRE on first hit) for brute-force & rate limiting.
+   */
+  async incr(key: string, ttlSeconds: number): Promise<{ count: number; ttlRemainingSec: number }> {
+    if (this.redis) {
+      try {
+        const count = await this.redis.incr(key);
+        if (count === 1) {
+          await this.redis.expire(key, ttlSeconds);
+        }
+        const ttl = await this.redis.ttl(key);
+        return { count, ttlRemainingSec: ttl > 0 ? ttl : ttlSeconds };
+      } catch {
+        // Fallback to memory
+      }
+    }
+
+    const now = Date.now();
+    const existing = this.memory.get(key);
+    if (!existing || now > existing.expiresAt) {
+      this.memory.set(key, { value: '1', expiresAt: now + ttlSeconds * 1000 });
+      return { count: 1, ttlRemainingSec: ttlSeconds };
+    }
+    const next = Number(existing.value) + 1;
+    this.memory.set(key, { value: String(next), expiresAt: existing.expiresAt });
+    return { count: next, ttlRemainingSec: Math.max(1, Math.ceil((existing.expiresAt - now) / 1000)) };
+  }
+
   async del(key: string): Promise<void> {
     this.memory.delete(key);
     if (this.redis) {

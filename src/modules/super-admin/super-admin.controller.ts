@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
+import { PlatformRole } from '@prisma/client';
 import {
   createStudioLeadSchema,
   createStudioProjectSchema,
@@ -33,10 +34,49 @@ import {
   updateTenantSubscriptionStatus,
 } from './super-admin.service';
 
-export async function handleOverview(_req: Request, res: Response, next: NextFunction) {
+export async function handleOverview(req: Request, res: Response, next: NextFunction) {
   try {
-    const data = await getSuperAdminOverview();
-    res.json({ success: true, data });
+    const fullData = (await getSuperAdminOverview()) as {
+      kpis: {
+        studioProjectsCount: number;
+        openLeadsCount: number;
+        [key: string]: number;
+      };
+      studioLeads: unknown[];
+      studioProjects: unknown[];
+      [key: string]: unknown;
+    };
+
+    // Strictly scope response for non-SUPER_ADMIN Studio roles (never expose tenants, payments, team, or audit logs)
+    if (req.user!.platformRole !== PlatformRole.SUPER_ADMIN) {
+      res.json({
+        success: true,
+        data: {
+          kpis: {
+            totalTenants: 0,
+            activeTenants: 0,
+            suspendedTenants: 0,
+            expiringSoonCount: 0,
+            monthlyMrrUsd: 0,
+            collectedThisMonthUsd: 0,
+            studioProjectsCount: fullData.kpis.studioProjectsCount,
+            openLeadsCount: fullData.kpis.openLeadsCount,
+            totalUsers: 0,
+          },
+          expiringSoon: [],
+          tenants: [],
+          payments: [],
+          studioLeads: fullData.studioLeads,
+          studioProjects: fullData.studioProjects,
+          teamMembers: [],
+          auditLogs: [],
+          communityRegistrationMode: 'WAITLIST',
+        },
+      });
+      return;
+    }
+
+    res.json({ success: true, data: fullData });
   } catch (err) {
     next(err);
   }

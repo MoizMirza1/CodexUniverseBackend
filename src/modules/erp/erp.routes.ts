@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { PlatformRole } from '@prisma/client';
 import { requireAuth } from '../../middleware/auth.middleware';
 import { requirePlatformRoles } from '../../middleware/rbac.middleware';
-import { requireActiveTenant } from '../../middleware/tenant.middleware';
+import { requireActiveTenant, requireTenantModule } from '../../middleware/tenant.middleware';
 import { prisma } from '../../lib/prisma';
 
 const router = Router();
@@ -11,7 +11,7 @@ router.use(requireAuth);
 router.use(requirePlatformRoles(PlatformRole.TENANT_USER));
 router.use(requireActiveTenant);
 
-router.get('/overview', async (req, res, next) => {
+router.get('/overview', requireTenantModule('dashboard'), async (req, res, next) => {
   try {
     const tenantId =
       req.user!.platformRole === PlatformRole.SUPER_ADMIN

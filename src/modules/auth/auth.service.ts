@@ -74,7 +74,11 @@ export async function loginUser(input: LoginInput) {
     },
   });
 
+  // Pre-computed dummy bcrypt hash to prevent timing-based email enumeration
+  const DUMMY_HASH = '$2b$10$CwTycUXWue0Thq9StjUM0uJ8u1lF8sW6g5Q5lM1j5q5X5Z5Z5Z5Z.';
+
   if (!user || !user.isActive) {
+    await verifyPassword(input.password, DUMMY_HASH);
     await recordFailedLogin(normalizedEmail);
     const err = new Error('Invalid email or password') as Error & { status?: number };
     err.status = 401;
@@ -270,12 +274,12 @@ export async function changeUserPassword(
 }
 
 /**
- * Exchanges a 60-second single-use Redis SSO code for the user's JWT + profile
- * so Universal Login works seamlessly across separate Vercel domains (*.vercel.app).
+ * Exchanges a 60-second single-use Redis SSO code atomically (GETDEL) for the user's JWT
+ * so Universal Login works seamlessly across separate Vercel domains without replay races.
  */
 export async function exchangeSsoCode(code: string) {
   const key = `sec:sso:${code}`;
-  const payload = await cache.get<{ token: string; redirectTo: string }>(key);
+  const payload = await cache.getAndDel<{ token: string; redirectTo: string }>(key);
   if (!payload) {
     const err = new Error('SSO session expired or already used. Please sign in again.') as Error & {
       status?: number;
@@ -284,6 +288,5 @@ export async function exchangeSsoCode(code: string) {
     throw err;
   }
 
-  await cache.del(key);
   return payload;
 }

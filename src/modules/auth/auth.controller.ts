@@ -8,20 +8,22 @@ import {
   updateUserProfile,
 } from './auth.service';
 import { env } from '../../config/env';
+import { verifyAccessToken } from '../../lib/jwt';
 import { revokeUserSessions } from '../../lib/security';
+
+const COOKIE_OPTIONS = {
+  httpOnly: true,
+  sameSite: (env.NODE_ENV === 'production' ? 'none' : 'lax') as 'none' | 'lax',
+  secure: env.NODE_ENV === 'production',
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+};
 
 export async function handleLogin(req: Request, res: Response, next: NextFunction) {
   try {
     const parsed = loginSchema.parse(req.body);
     const result = await loginUser(parsed);
 
-    res.cookie('codex_token', result.token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: env.NODE_ENV === 'production',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
-
+    res.cookie('codex_token', result.token, COOKIE_OPTIONS);
     res.json({ success: true, data: result });
   } catch (err) {
     next(err);
@@ -70,13 +72,7 @@ export async function handleSsoExchange(req: Request, res: Response, next: NextF
     }
     const result = await exchangeSsoCode(code);
 
-    res.cookie('codex_token', result.token, {
-      httpOnly: true,
-      sameSite: env.NODE_ENV === 'production' ? 'none' : 'lax',
-      secure: env.NODE_ENV === 'production',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
-
+    res.cookie('codex_token', result.token, COOKIE_OPTIONS);
     res.json({ success: true, data: result });
   } catch (err) {
     next(err);
@@ -84,9 +80,23 @@ export async function handleSsoExchange(req: Request, res: Response, next: NextF
 }
 
 export async function handleLogout(req: Request, res: Response) {
-  if (req.user?.userId) {
-    await revokeUserSessions(req.user.userId);
+  try {
+    const authHeader = req.headers.authorization;
+    const cookieToken = req.cookies?.codex_token as string | undefined;
+    const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : cookieToken;
+
+    if (token) {
+      const decoded = verifyAccessToken(token);
+      await revokeUserSessions(decoded.userId);
+    }
+  } catch {
+    // Even if token is expired/invalid, always clear cookie cleanly
   }
-  res.clearCookie('codex_token');
+
+  res.clearCookie('codex_token', {
+    httpOnly: true,
+    sameSite: env.NODE_ENV === 'production' ? 'none' : 'lax',
+    secure: env.NODE_ENV === 'production',
+  });
   res.json({ success: true, message: 'Logged out successfully' });
 }

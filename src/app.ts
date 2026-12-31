@@ -11,7 +11,9 @@ import { apiRateLimiter } from './middleware/rateLimit.middleware';
 
 const app = express();
 
-const allowedOrigins = env.FRONTEND_URL.split(',').map((o) => o.trim());
+const allowedOrigins = env.FRONTEND_URL.split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
 
 app.set('trust proxy', 1);
 app.use(helmet());
@@ -19,14 +21,16 @@ app.use(compression());
 app.use(
   cors({
     origin: (origin, callback) => {
+      // Allow non-browser / server-to-server health checks
       if (!origin) return callback(null, true);
 
       const isExplicitlyAllowed = allowedOrigins.includes(origin);
-      const isLocalSubdomain = /^http:\/\/([a-z0-9-]+\.)?localhost:\d+$/.test(origin);
-      const isVercelPreview = /^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(origin);
-      const isCodexSubdomain = /^https:\/\/([a-z0-9-]+\.)?codexuniverse\.com$/.test(origin);
+      const isCodexDomain = /^https:\/\/([a-z0-9-]+\.)?codexuniverse\.com$/.test(origin);
+      const isLocalDev =
+        env.NODE_ENV !== 'production' &&
+        /^http:\/\/([a-z0-9-]+\.)?localhost:\d+$/.test(origin);
 
-      if (isExplicitlyAllowed || isLocalSubdomain || isVercelPreview || isCodexSubdomain) {
+      if (isExplicitlyAllowed || isCodexDomain || isLocalDev) {
         return callback(null, true);
       }
 
