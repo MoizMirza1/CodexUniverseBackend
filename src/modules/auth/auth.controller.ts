@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from 'express';
 import { changePasswordSchema, loginSchema, updateProfileSchema } from './auth.schema';
 import {
   changeUserPassword,
+  exchangeSsoCode,
   getCurrentUserProfile,
   loginUser,
   updateUserProfile,
@@ -54,6 +55,28 @@ export async function handleChangePassword(req: Request, res: Response, next: Ne
       parsed.currentPassword,
       parsed.newPassword
     );
+    res.json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleSsoExchange(req: Request, res: Response, next: NextFunction) {
+  try {
+    const code = String(req.body?.code || '');
+    if (!code) {
+      res.status(400).json({ success: false, message: 'SSO code is required' });
+      return;
+    }
+    const result = await exchangeSsoCode(code);
+
+    res.cookie('codex_token', result.token, {
+      httpOnly: true,
+      sameSite: env.NODE_ENV === 'production' ? 'none' : 'lax',
+      secure: env.NODE_ENV === 'production',
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
     res.json({ success: true, data: result });
   } catch (err) {
     next(err);

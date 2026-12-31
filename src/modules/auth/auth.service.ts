@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { PlatformRole } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { hashPassword, verifyPassword } from '../../lib/password';
@@ -125,8 +126,18 @@ export async function loginUser(input: LoginInput) {
       ? '/community'
       : resolveDefaultDashboard(user.platformRole);
 
+  const ssoCode =
+    redirectTo === '/erp' || redirectTo === '/community'
+      ? crypto.randomBytes(24).toString('hex')
+      : null;
+
+  if (ssoCode) {
+    await cache.set(`sec:sso:${ssoCode}`, { token, redirectTo }, 60);
+  }
+
   return {
     token,
+    ssoCode,
     redirectTo,
     user: {
       id: user.id,
@@ -256,4 +267,23 @@ export async function changeUserPassword(
   });
 
   return { changed: true };
+}
+
+/**
+ * Exchanges a 60-second single-use Redis SSO code for the user's JWT + profile
+ * so Universal Login works seamlessly across separate Vercel domains (*.vercel.app).
+ */
+export async function exchangeSsoCode(code: string) {
+  const key = `sec:sso:${code}`;
+  const payload = await cache.get<{ token: string; redirectTo: string }>(key);
+  if (!payload) {
+    const err = new Error('SSO session expired or already used. Please sign in again.') as Error & {
+      status?: number;
+    };
+    err.status = 401;
+    throw err;
+  }
+
+  await cache.del(key);
+  return payload;
 }
